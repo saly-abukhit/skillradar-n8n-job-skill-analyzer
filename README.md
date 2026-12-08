@@ -1,0 +1,1 @@
+# skillradar-n8n-job-skill-analyzer
