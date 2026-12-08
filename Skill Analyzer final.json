@@ -1,0 +1,568 @@
+{
+  "name": "Skill Analyzer",
+  "nodes": [
+    {
+      "parameters": {
+        "url": "https://remotive.com/api/remote-jobs",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        208,
+        0
+      ],
+      "id": "58d9340b-b70e-442b-9427-157590545372",
+      "name": "Fetch Remotive Jobs"
+    },
+    {
+      "parameters": {
+        "jsCode": "const jobs = $input.first().json.jobs || [];\nconst keywords = ['software','developer','engineer','backend','frontend','full stack','fullstack','python','javascript','java','react','node'];\nconst clean = (html) => (html || '').replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/\\s+/g,' ').trim();\nconst relevant = jobs.filter(j => {\n  const text = `${j.title} ${j.category} ${(j.tags || []).join(' ')}`.toLowerCase();\n  return keywords.some(k => text.includes(k));\n}).slice(0, 10);\nconst jobsText = relevant.map((j, i) =>\n  `JOB ${i + 1}: ${j.title} @ ${j.company_name}\\nTags: ${(j.tags || []).join(', ')}\\n${clean(j.description).slice(0, 1500)}`\n).join('\\n\\n---\\n\\n');\nreturn [{ json: { jobCount: relevant.length, jobsText } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        0
+      ],
+      "id": "2aeeca5e-e7fe-465d-a346-26cfe36b7a1f",
+      "name": "Filter and Clean Jobs"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b687e755-2cbb-4963-8ca1-607e84db0ce1",
+              "name": "cvText",
+              "value": "Daniel Cohen Junior Software Engineer  SUMMARY Computer science graduate looking for a first role in software development. Comfortable building small web apps and REST APIs, and eager to learn modern engineering practices.  SKILLS Languages: Python, JavaScript, SQL (basic) Web: HTML, CSS, React (basics), Node.js (basics), Express Databases: MySQL, SQLite Tools: Git, GitHub, VS Code, Postman Concepts: OOP, data structures and algorithms, REST APIs Languages spoken: Hebrew (native), English (fluent)  PROJECTS Task Manager Web App - Built a to-do application with React on the front end and Node.js with Express on the back end. - Stored data in SQLite and exposed a simple REST API for creating, updating and deleting tasks.  Student Grades Tracker (Python) - Command-line tool that reads grades from CSV files, calculates averages and prints a summary report. - Used object-oriented design with separate classes for students and courses.  Weather Dashboard - Small JavaScript page that calls a public weather API and shows a 5-day forecast.  EDUCATION B.Sc. in Computer Science, 2026 Relevant courses: Data Structures, Algorithms, Databases, Operating Systems, Intro to Web Development  EXPERIENCE Teaching Assistant, Intro to Programming (Python), 2025 - Helped around 30 first-year students with weekly exercises and debugging.",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        592,
+        0
+      ],
+      "id": "b3cfd030-fc01-453e-8dc7-be5c7d9c3507",
+      "name": "Load CV"
+    },
+    {
+      "parameters": {
+        "jsCode": "const { jobsText, jobCount, cvText } = $input.first().json;\nconst prompt = `You are a career coach for a Junior Software Engineer candidate.\nYou receive (1) the candidate's CV and (2) ${jobCount} real job postings.\n\nTASKS\n1. skill_frequency: extract the technologies, tools and skills mentioned across the jobs. For each, count in how many of the jobs it appears. Merge synonyms (e.g. \"JS\" and \"JavaScript\"). Return the top 15, highest count first.\n2. top_gaps: compare with the CV. Choose exactly 3 skills that appear in the jobs, are NOT clearly shown in the CV, and would most raise the candidate's fit. For each give: why it matters, a mini-syllabus of 4 study topics, one portfolio mini-project idea doable in a weekend, and 2 recommended learning resources (names or types only, do not invent URLs).\n3. weekly_task: one concrete task the candidate can finish this week.\n\nRULES\n- Use only information found in the jobs and the CV. Do not invent skills or counts.\n- \"count\" means the number of jobs that mention the skill.\n- Return ONLY valid JSON, no extra text, matching exactly this shape:\n{\n  \"jobs_analyzed\": number,\n  \"skill_frequency\": [{\"skill\": string, \"count\": number, \"category\": \"language|framework|tool|cloud|soft_skill|other\"}],\n  \"top_gaps\": [{\"skill\": string, \"count\": number, \"why_it_matters\": string, \"syllabus\": [string], \"project_idea\": string, \"resources\": [string]}],\n  \"weekly_task\": string\n}\n\nCV:\n${cvText}\n\nJOB POSTINGS:\n${jobsText}`;\nreturn [{ json: { prompt, jobCount } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        768,
+        0
+      ],
+      "id": "86577347-9290-47eb-9633-a8773bebce1d",
+      "name": "Build Prompt"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  \"contents\": [{ \"parts\": [{ \"text\": $json.prompt }] }],\n  \"generationConfig\": { \"responseMimeType\": \"application/json\", \"temperature\": 0.2 }\n} }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        944,
+        0
+      ],
+      "id": "34e6fbab-8bf7-48c5-8a23-cef069494d0e",
+      "name": "Gemini Analysis",
+      "retryOnFail": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Ig3eo7cR4F17pRPQ",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nconst raw = res.candidates?.[0]?.content?.parts?.[0]?.text;\n\nif (!raw) {\n  throw new Error('Gemini returned no text: ' + JSON.stringify(res).slice(0, 500));\n}\n\nlet data;\ntry {\n  data = JSON.parse(raw.replace(/^```json\\s*|```\\s*$/g, '').trim());\n} catch (e) {\n  throw new Error('Invalid JSON from Gemini: ' + raw.slice(0, 300));\n}\n\nif (!Array.isArray(data.skill_frequency) || !Array.isArray(data.top_gaps) || data.top_gaps.length === 0) {\n  throw new Error('JSON is missing required fields');\n}\n\nreturn [{ json: data }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "98cc57cd-7c53-4a3d-8e2e-2bb34ddeec2d",
+      "name": "Parse AI JSON"
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst today = new Date().toISOString().slice(0, 10);\nconst norm = s => (s || '').toLowerCase().trim();\nconst gapNames = d.top_gaps.map(g => norm(g.skill));\nconst rows = [];\n\nfor (const g of d.top_gaps) {\n  const match = d.skill_frequency.find(s => norm(s.skill) === norm(g.skill)) || {};\n  rows.push({\n    json: {\n      skill: g.skill,\n      frequency: g.count ?? match.count ?? 0,\n      category: match.category || 'other',\n      priority: 'Top gap',\n      status: 'Learning',\n      why: g.why_it_matters || '',\n      syllabus: (g.syllabus || []).map((t, i) => `${i + 1}. ${t}`).join('\\n'),\n      project: g.project_idea || '',\n      resources: (g.resources || []).join('\\n'),\n      date: today\n    }\n  });\n}\n\nfor (const s of d.skill_frequency) {\n  if (gapNames.includes(norm(s.skill))) continue;\n  rows.push({\n    json: {\n      skill: s.skill,\n      frequency: s.count,\n      category: s.category || 'other',\n      priority: 'Market',\n      status: 'Watching',\n      why: '',\n      syllabus: '',\n      project: '',\n      resources: '',\n      date: today\n    }\n  });\n}\n\nreturn rows;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        0
+      ],
+      "id": "322556fe-1e22-4bc4-91cb-db0747444cb0",
+      "name": "Prepare Notion Rows"
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "dataSourceId": {
+          "__rl": true,
+          "value": "42e3a16d-d0af-8058-8db8-000b52f7313a",
+          "mode": "list",
+          "cachedResultName": "Skills",
+          "cachedResultUrl": "https://app.notion.com/p/42e3a16dd0af80c38284c4573e7fb540"
+        },
+        "title": "={{ $json.skill }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Frequency|number",
+              "numberValue": "={{ Number($json.frequency) }}"
+            },
+            {
+              "key": "Category|select",
+              "selectValue": "={{ $json.category }}"
+            },
+            {
+              "key": "Priority|select",
+              "selectValue": "={{ $json.priority }}"
+            },
+            {
+              "key": "Status|select",
+              "selectValue": "={{ $json.status }}"
+            },
+            {
+              "key": "Why it matters|rich_text",
+              "textContent": "={{ $json.why }}"
+            },
+            {
+              "key": "Syllabus|rich_text",
+              "textContent": "={{ $json.syllabus }}"
+            },
+            {
+              "key": "Project idea|rich_text",
+              "textContent": "={{ $json.project }}"
+            },
+            {
+              "key": "Resources|rich_text",
+              "textContent": "={{ $json.resources }}"
+            },
+            {
+              "key": "Date added|date",
+              "includeTime": false,
+              "date": "={{ $json.date }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 3,
+      "position": [
+        2064,
+        0
+      ],
+      "id": "d1fd442a-2c34-4013-bf5c-35f52780b2d1",
+      "name": "Save to Knowledge Base",
+      "credentials": {
+        "notionApi": {
+          "id": "2mrNmZU60KienAgx",
+          "name": "Notion account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst hot = [...d.skill_frequency].sort((a, b) => b.count - a.count).slice(0, 3);\nconst hotRows = hot.map((s, i) =>\n  `<tr><td style=\"padding:8px;border-bottom:1px solid #eee\">${i + 1}. <b>${esc(s.skill)}</b></td>` +\n  `<td style=\"padding:8px;border-bottom:1px solid #eee\">${esc(s.count)} of ${esc(d.jobs_analyzed)} jobs</td></tr>`\n).join('');\nconst gaps = d.top_gaps.map(g =>\n  `<h3 style=\"margin:18px 0 4px\">${esc(g.skill)}</h3>` +\n  `<p style=\"margin:0 0 6px;color:#444\">${esc(g.why_it_matters)}</p>` +\n  `<p style=\"margin:0\"><b>Mini-project:</b> ${esc(g.project_idea)}</p>` +\n  `<p style=\"margin:4px 0 0\"><b>Learn with:</b> ${(g.resources || []).map(esc).join(' &middot; ')}</p>`\n).join('');\nconst date = new Date().toISOString().slice(0, 10);\nconst html = `<div style=\"font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#222\"><h2 style=\"margin-bottom:4px\">Your Weekly Skill Focus</h2><p style=\"color:#777;margin-top:0\">${date} &middot; based on ${esc(d.jobs_analyzed)} real job postings</p><h3>Top 3 hot skills this week</h3><table style=\"width:100%;border-collapse:collapse\">${hotRows}</table><h3 style=\"margin-top:24px\">Skills to learn next</h3>${gaps}<div style=\"background:#f3f7ff;padding:14px;border-radius:8px;margin-top:24px\"><b>Your task for this week</b><p style=\"margin:6px 0 0\">${esc(d.weekly_task)}</p></div></div>`;\nreturn [{ json: { subject: `Your Weekly Skill Focus - ${date}`, html } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1536,
+        304
+      ],
+      "id": "7fb70171-15a3-4eb4-a93a-b2a79e3a9958",
+      "name": "Build Report Email"
+    },
+    {
+      "parameters": {
+        "fromEmail": "your-email@example.com ",
+        "toEmail": "your-email@example.com ",
+        "subject": "={{ $json.subject }}",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2064,
+        304
+      ],
+      "id": "ac9ff97f-27c3-4172-90c4-6b1cd1d74c2f",
+      "name": "Send Weekly Report",
+      "webhookId": "ab594445-5545-459e-a71c-2fa6f5c28d69",
+      "credentials": {
+        "smtp": {
+          "id": "eiDoQb5f9N7d51bj",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "126743ee-6859-49e3-9578-b307b78006bf",
+      "name": "Weekly Schedule"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json['Job postings'] || '';\nconst parts = raw.split(/^\\s*---\\s*$/m).map(s => s.trim()).filter(Boolean).slice(0, 10);\nif (parts.length === 0) throw new Error('No job text found. Separate jobs with a line containing ---');\nconst jobsText = parts.map((t, i) => `JOB ${i + 1}:\\n${t.slice(0, 1500)}`).join('\\n\\n---\\n\\n');\nreturn [{ json: { jobCount: parts.length, jobsText } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        320
+      ],
+      "id": "7433ad14-1992-4d95-9551-b094c5569dc6",
+      "name": "Prepare Pasted Jobs"
+    },
+    {
+      "parameters": {
+        "content": "### 1. Triggers & Ingestion\n- **Weekly Schedule:** Runs every Sunday at 08:00 (`Asia/Jerusalem`) via Remotive API + filter.\n- **Paste Jobs Form:** Manual on-demand job pasting split by `---` via `Prepare Pasted Jobs`.\n- Both paths converge at `Load CV`.",
+        "height": 144,
+        "width": 560
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        160
+      ],
+      "id": "a0c849f6-390a-49bd-8563-bcb4cc9c0b3e",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "### 2. AI Analysis\n- Combines CV context with extracted job postings.\n- Runs Gemini analysis and parses structured JSON output (skill gaps, frequencies, project ideas, weekly tasks).\n- **Verify Skill Counts** recounts every skill across the job texts in code, so the numbers don't depend on the model's arithmetic.",
+        "height": 112,
+        "width": 848
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        608,
+        -144
+      ],
+      "id": "3a4cdfcc-2adc-42a8-a98a-d9fae2dd85f5",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "### 3. Notion Sync & Email Report\n- Maps parsed skills into Notion properties, checks existing entries via **Get Existing Skills**, filters with **Filter New Skills** (keeping all `Top gap` items while saving new `Market` skills once), and saves them to the `Skills` database.\n- Builds and sends the HTML summary report via SMTP.",
+        "height": 128,
+        "width": 688
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1504,
+        160
+      ],
+      "id": "f9c3ae36-4c00-49fb-b034-04c64eff9943",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $('Prepare Notion Rows').all();\nconst existing = JSON.stringify($input.all().map(i => i.json)).toLowerCase();\n\nreturn rows.filter(r =>\n  r.json.priority === 'Top gap' ||\n  !existing.includes(`\"${String(r.json.skill).toLowerCase().trim()}\"`)\n);"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1872,
+        0
+      ],
+      "id": "dbf9be59-4550-40e2-abc4-6d266eb9c417",
+      "name": "Filter New Skills"
+    },
+    {
+      "parameters": {
+        "formTitle": "Skill Analyzer - paste job postings",
+        "formDescription": "Paste 5-10 job postings. Separate each job with a line containing only ---",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Job postings",
+              "fieldType": "textarea",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.7,
+      "position": [
+        0,
+        320
+      ],
+      "id": "ffb30926-b74c-4bdd-8382-c439acaf0e8f",
+      "name": "Paste Jobs Form",
+      "webhookId": "bc55b15d-c820-4b71-86c4-f68095472e69"
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "getAll",
+        "dataSourceId": {
+          "__rl": true,
+          "value": "42e3a16d-d0af-8058-8db8-000b52f7313a",
+          "mode": "list",
+          "cachedResultName": "Skills",
+          "cachedResultUrl": "https://app.notion.com/p/42e3a16dd0af80c38284c4573e7fb540"
+        },
+        "returnAll": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 3,
+      "position": [
+        1696,
+        0
+      ],
+      "id": "9ebc8900-ed09-47f5-91c3-77fa972049a8",
+      "name": "Get Existing Skills",
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "notionApi": {
+          "id": "2mrNmZU60KienAgx",
+          "name": "Notion account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst cv = $('Load CV').first().json;\nconst jobs = String(cv.jobsText || '').split(/\\n\\n---\\n\\n/).map(s => s.trim()).filter(Boolean);\nif (jobs.length === 0) return [{ json: d }];\n\nconst aliases = {\n  'javascript': ['js'],\n  'node.js': ['nodejs', 'node'],\n  'react': ['reactjs', 'react.js'],\n  'rest apis': ['rest api', 'restful'],\n  'ci/cd': ['ci cd', 'cicd', 'continuous integration', 'continuous delivery', 'continuous deployment'],\n  'aws': ['amazon web services'],\n  'postgresql': ['postgres'],\n  'kubernetes': ['k8s'],\n  'unit testing': ['unit tests', 'unit test'],\n  'automated testing': ['automated tests', 'test automation'],\n  'testing': ['tests']\n};\nconst norm = s => String(s || '').toLowerCase().trim();\nconst esc = s => s.replace(/[.*+?^${}()|[\\]\\\\\\/]/g, '\\\\$&');\n\nfunction countJobs(skill) {\n  const name = String(skill || '').trim();\n  if (!name) return 0;\n  let re;\n  if (name.length <= 2) {\n    re = new RegExp('(?<![A-Za-z0-9])' + esc(name) + '(?![A-Za-z0-9])');\n  } else {\n    const n = norm(name);\n    const v = new Set([n, ...(aliases[n] || [])]);\n    v.add(n.endsWith('s') ? n.slice(0, -1) : n + 's');\n    re = new RegExp('(?<![a-z0-9])(?:' + [...v].map(esc).join('|') + ')(?![a-z0-9])', 'i');\n  }\n  return jobs.filter(t => re.test(t)).length;\n}\n\nconst total = jobs.length;\nconst soft = new Set(['soft_skill', 'other']);\nlet skills = [];\nfor (const s of d.skill_frequency) {\n  const c = countJobs(s.skill);\n  if (c > 0) {\n    skills.push({ ...s, count: c, count_source: 'code' });\n  } else if (soft.has(s.category)) {\n    // wording varies too much to match, keep the AI count but cap it\n    skills.push({ ...s, count: Math.min(Number(s.count) || 0, total), count_source: 'ai' });\n  }\n  // a language/framework/tool/cloud skill found in none of the jobs is dropped\n}\nif (skills.length === 0) skills = d.skill_frequency.map(s => ({ ...s, count_source: 'ai' }));\nskills.sort((a, b) => b.count - a.count);\n\nconst gaps = d.top_gaps.map(g => {\n  const hit = skills.find(s => norm(s.skill) === norm(g.skill));\n  const count = hit ? hit.count : Math.min(countJobs(g.skill) || Number(g.count) || 0, total);\n  return { ...g, count };\n});\n\nreturn [{ json: { ...d, jobs_analyzed: total, skill_frequency: skills, top_gaps: gaps } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1296,
+        0
+      ],
+      "id": "03e7b8da-37ce-4373-a948-bd78cf2a27e9",
+      "name": "Verify Skill Counts"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Fetch Remotive Jobs": {
+      "main": [
+        [
+          {
+            "node": "Filter and Clean Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter and Clean Jobs": {
+      "main": [
+        [
+          {
+            "node": "Load CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load CV": {
+      "main": [
+        [
+          {
+            "node": "Build Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Prompt": {
+      "main": [
+        [
+          {
+            "node": "Gemini Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Analysis": {
+      "main": [
+        [
+          {
+            "node": "Parse AI JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI JSON": {
+      "main": [
+        [
+          {
+            "node": "Verify Skill Counts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Notion Rows": {
+      "main": [
+        [
+          {
+            "node": "Get Existing Skills",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Report Email": {
+      "main": [
+        [
+          {
+            "node": "Send Weekly Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekly Schedule": {
+      "main": [
+        [
+          {
+            "node": "Fetch Remotive Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Pasted Jobs": {
+      "main": [
+        [
+          {
+            "node": "Load CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter New Skills": {
+      "main": [
+        [
+          {
+            "node": "Save to Knowledge Base",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Paste Jobs Form": {
+      "main": [
+        [
+          {
+            "node": "Prepare Pasted Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Existing Skills": {
+      "main": [
+        [
+          {
+            "node": "Filter New Skills",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Skill Counts": {
+      "main": [
+        [
+          {
+            "node": "Prepare Notion Rows",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build Report Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "FxkV7sAa8RpkGBaJ",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "timezone": "Asia/Jerusalem"
+  },
+  "versionId": "efbe0a00-1a68-4d3b-8cc2-ae4de0419655",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "66d46fdc4c564e2bb3be1315d3b56e23ed5e451792de1152f83d0187b7f804e1"
+  },
+  "nodeGroups": [],
+  "id": "mAniHAMJ8cOKcd22",
+  "tags": []
+}
